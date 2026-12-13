@@ -44,6 +44,26 @@ function missingNames(target, mixins) {
 }
 
 /**
+ * The checks of the mixin modules (`{ file, functions, names }`) that src/<coreFile> copies onto the target (`owner`:
+ * its name in the source, e.g. "QueryEngine.prototype"). `core`: the names the core file assigns to the owner. Three
+ * lists, empty when their check passes: `assigned`, names a module assigns to the owner itself (bypassing the other
+ * checks); `duplicates`, names defined more than once across the modules and the core file (Object.assign and the
+ * core file overwrite them silently); `missing`, module functions the target doesn't hold unchanged. Entries read
+ * "name (file)", duplicates "name (file, file)". Exported for the helper's spec; spec files use `mixinSetup`.
+ */
+function mixinChecks(target, owner, coreFile, mixins) {
+    const core = assignedNames(coreFile, owner);
+    return {
+        assigned: mixins.flatMap((mixin) =>
+            assignedNames(mixin.file, owner).map((name) => name + " (" + mixin.file + ")"),
+        ),
+        core: core,
+        duplicates: duplicateNames([{ file: coreFile, names: core }, ...mixins]),
+        missing: missingNames(target, mixins),
+    };
+}
+
+/**
  * The mixin modules src/<prefix>*.js but the excluded files, as `{ file, functions, names }`: the module's exports
  * and their names. Requires each module on its own: to call a function, require the module that assembles them first.
  */
@@ -57,4 +77,13 @@ function mixinModules(prefix, excluded) {
         });
 }
 
-module.exports = { assignedNames, duplicateNames, missingNames, mixinModules };
+/**
+ * The `mixinChecks` of the modules src/<core>_*.js but the excluded ones (for "query_plan.js": query_plan_*.js), with
+ * the modules themselves as `modules`.
+ */
+function mixinSetup(target, owner, coreFile, excluded) {
+    const modules = mixinModules(coreFile.replace(/\.js$/, "_"), excluded);
+    return { ...mixinChecks(target, owner, coreFile, modules), modules: modules };
+}
+
+module.exports = { mixinChecks, mixinSetup };

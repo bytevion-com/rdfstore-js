@@ -9,15 +9,14 @@ const {
     queryRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { assignedNames, duplicateNames, missingNames, mixinModules } = require("./helpers/mixin_helper");
+const { mixinSetup } = require("./helpers/mixin_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
 
-// the mixin modules that query_filters.js copies onto QueryFilters; query_filters_base.js holds the object itself
-// and the helpers they share
-const mixins = mixinModules("query_filters_", ["query_filters_base.js"]);
-// the functions query_filters.js defines itself, after the Object.assign
-const coreNames = assignedNames("query_filters.js", "QueryFilters");
+// the mixin modules query_filters_*.js that query_filters.js copies onto QueryFilters, with their checks and the
+// functions query_filters.js defines itself (core); query_filters_base.js holds the object itself and the helpers
+// they share
+const mixins = mixinSetup(QueryFilters, "QueryFilters", "query_filters.js", ["query_filters_base.js"]);
 
 // two solutions of ?s :p ?o, as terms: :a with 1, :b with 2
 const SOLUTION_A = { s: iri(NS.ex + "a"), o: literal("1", NS.xsd + "integer") };
@@ -60,7 +59,7 @@ describe("QueryFilters", () => {
     // custom functions get QueryFilters as their first argument, so all its names are public: each mixin spec lists
     // its own, and the mixin modules check below makes sure they are all on QueryFilters
     it("... should provide its functions", () => {
-        const names = [...coreNames].sort();
+        const names = [...mixins.core].sort();
 
         expect(names).toEqual([
             "checkFilters",
@@ -72,27 +71,19 @@ describe("QueryFilters", () => {
         ]);
     });
 
-    // Object.assign silently overwrites a name defined twice, and query_filters.js defines its own functions after it
     describe("mixin modules", () => {
         it("... should define each function name in one module only", () => {
-            const duplicates = duplicateNames([{ file: "query_filters.js", names: coreNames }, ...mixins]);
-
-            expect(coreNames.length).toBeGreaterThan(0);
-            expect(mixins.length).toBeGreaterThan(0);
-            expect(duplicates).toEqual([]);
+            expect(mixins.core.length).toBeGreaterThan(0);
+            expect(mixins.modules.length).toBeGreaterThan(0);
+            expect(mixins.duplicates).toEqual([]);
         });
 
-        // a module that assigns to QueryFilters itself bypasses the other checks
         it("... should assign no function to QueryFilters directly", () => {
-            const assigned = mixins.flatMap((mixin) => assignedNames(mixin.file, "QueryFilters"));
-
-            expect(assigned).toEqual([]);
+            expect(mixins.assigned).toEqual([]);
         });
 
         it("... should put every module function on QueryFilters unchanged", () => {
-            const missing = missingNames(QueryFilters, mixins);
-
-            expect(missing).toEqual([]);
+            expect(mixins.missing).toEqual([]);
         });
     });
 

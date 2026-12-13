@@ -383,6 +383,74 @@ describe("QueryFiltersFunctions", () => {
 
                 expect(rows).toEqual(["o=x r=ok"]);
             });
+
+            // a prefixed IRI as a constant is resolved wherever an expression stands; rows show it without http://example/
+            describe("... should resolve a prefixed IRI in an expression (IriConstantsAndGroupedExpressions)", () => {
+                // rows: the expected results, in order
+                [
+                    {
+                        name: "for a projection",
+                        query: "SELECT (:c AS ?x) (STR(:c) AS ?y) {}",
+                        variables: ["x", "y"],
+                        rows: ["x=c y=c"],
+                    },
+                    {
+                        name: "for a projection of a grouped query",
+                        query: "SELECT ?s (:c AS ?x) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
+                        variables: ["s", "x"],
+                        rows: ["s=a x=c", "s=b x=c"],
+                    },
+                    {
+                        name: "for GROUP BY",
+                        query: "SELECT ?k (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY (:c AS ?k)",
+                        variables: ["k", "n"],
+                        rows: ["k=c n=3^^integer"],
+                    },
+                    {
+                        name: "for an aggregate",
+                        query: "SELECT (MAX(:c) AS ?x) { ?s :p ?o }",
+                        variables: ["x"],
+                        rows: ["x=c"],
+                    },
+                    {
+                        name: "for ORDER BY",
+                        query: "SELECT ?o { ?s :p ?o } ORDER BY (:c) ?o",
+                        variables: ["o"],
+                        rows: ["o=1^^integer", "o=2^^integer", "o=3^^integer"],
+                    },
+                    {
+                        name: "for FILTER",
+                        query: "SELECT DISTINCT ?s { ?s :p ?o FILTER(STR(?s) = STR(:b)) }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                    {
+                        name: "for FILTER inside EXISTS",
+                        query: "SELECT DISTINCT ?s { ?s :p ?o FILTER EXISTS { ?s :p ?x FILTER(?s = :b) } }",
+                        variables: ["s"],
+                        rows: ["s=b"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1 , 2 . :b :p 3");
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            it("... should resolve a relative IRI of the query against BASE, but not a stored one (IriConstantsAndGroupedExpressions)", async () => {
+                const engine = await engineWith("<r> :p 1");
+
+                const results = await queryResults(
+                    engine,
+                    "BASE <http://example/> SELECT (<d> AS ?x) (?s AS ?y) ?z { ?s <p> ?o BIND(?s AS ?z) }",
+                );
+
+                expect(results).toEqual([{ x: iri(NS.ex + "d"), y: iri("r"), z: iri("r") }]);
+            });
         });
     });
 

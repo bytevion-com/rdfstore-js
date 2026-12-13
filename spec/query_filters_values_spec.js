@@ -1,6 +1,6 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersValues = require("../src/query_filters_values");
-const { engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
+const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS, unknownTerm, variable } = require("./helpers/term_helper");
 
 // the XSD integer types, which isInteger and isNumeric accept
@@ -893,6 +893,34 @@ describe("QueryFiltersValues", () => {
                 const results = await queryResults(engine, "SELECT ?v { :a :p ?o BIND(?o * 2 AS ?v) }");
 
                 expect(results[0].v).toEqual(literal("4", NS.xsd + "integer"));
+            });
+
+            describe("... should bind a computed term without null fields, like a stored one", () => {
+                [
+                    {
+                        name: "for a simple literal",
+                        query: 'SELECT ?v { BIND("lit" AS ?v) }',
+                        expected: literal("lit"),
+                    },
+                    {
+                        name: "for a language-tagged literal",
+                        query: 'SELECT ?v { BIND("lit"@de AS ?v) }',
+                        expected: literal("lit", null, "de"),
+                    },
+                    {
+                        name: "for a number",
+                        query: "SELECT ?v { BIND(1 AS ?v) }",
+                        expected: literal("1", NS.xsd + "integer"),
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const results = await queryResults(engine, testCase.query);
+
+                        expect(results).toEqual([{ v: testCase.expected }]);
+                    });
+                });
             });
         });
     });

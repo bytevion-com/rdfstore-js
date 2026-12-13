@@ -10,16 +10,15 @@ const DATA = `
     GRAPH :g2 { :a :p :d . :a :p :e }
 `;
 
-// the triple pattern ?s :p ?o, in the default graph or in the given graph (term)
-const triplePattern = (graph) => quad(variable("s"), iri(NS.ex + "p"), variable("o"), graph);
-
 // the callback functions as promises (they call back with the result only)
-const promised = (name) => (engine, bgp, input) =>
+const executeBGPDatasetsPromise = (engine, bgp, input) =>
     new Promise((resolve) => {
-        QueryPlan[name](bgp, input.dataset, engine, input.env, resolve);
+        QueryPlan.executeBGPDatasets(bgp, input.dataset, engine, input.env, resolve);
     });
-const executeBGPDatasetsPromise = promised("executeBGPDatasets");
-const executeEmptyJoinBGPPromise = promised("executeEmptyJoinBGP");
+const executeEmptyJoinBGPPromise = (engine, bgp, input) =>
+    new Promise((resolve) => {
+        QueryPlan.executeEmptyJoinBGP(bgp, input.dataset, engine, input.env, resolve);
+    });
 
 describe("QueryPlanBgp", () => {
     it("... should provide its functions", () => {
@@ -79,7 +78,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should give no bindings for no range keys (null)", () => {
-            const bgp = triplePattern();
+            const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"));
 
             const bindings = QueryPlan.buildBindingsFromRange(null, bgp);
 
@@ -87,7 +86,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should take the triple pattern from its value (a form no caller passes)", () => {
-            const bgp = { value: triplePattern() };
+            const bgp = { value: quad(variable("s"), iri(NS.ex + "p"), variable("o")) };
 
             const bindings = QueryPlan.buildBindingsFromRange(RANGE, bgp);
 
@@ -99,7 +98,7 @@ describe("QueryPlanBgp", () => {
 
         describe("via a query", () => {
             // a variable used twice in a triple pattern matches only equal terms; count: the solutions of a SELECT or
-            // the triples of a CONSTRUCT (its graph has a length)
+            // the triples of a CONSTRUCT (results.length counts both)
             [
                 {
                     name: "... should match a variable used twice in a pattern only to equal terms (RedundantVars1)",
@@ -138,10 +137,11 @@ describe("QueryPlanBgp", () => {
     });
 
     describe("#executeBGPDatasets()", () => {
+        const G1 = "FROM NAMED <http://example/g1>";
+        const G2 = "FROM NAMED <http://example/g2>";
+
         // from: the FROM clauses of the dataset; graph: the graph of the pattern (none: the default graph)
         describe("... should match the pattern", () => {
-            const G1 = "FROM NAMED <http://example/g1>";
-            const G2 = "FROM NAMED <http://example/g2>";
             [
                 { name: "in the default graph", from: "", vars: ["s", "o"], rows: ["s=a o=b"] },
                 {
@@ -174,11 +174,13 @@ describe("QueryPlanBgp", () => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
                     const input = await patternInput(engine, "SELECT * " + testCase.from + " {}");
+                    const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"), testCase.graph);
 
-                    const solutions = await executeBGPDatasetsPromise(engine, triplePattern(testCase.graph), input);
+                    const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
                     const rows = await solutionRows(engine, solutions, testCase.vars);
+                    const sorted = [...rows].sort();
 
-                    expect(rows).toEqual(jasmine.arrayWithExactContents(testCase.rows));
+                    expect(sorted).toEqual(testCase.rows);
                 });
             });
         });
@@ -187,26 +189,20 @@ describe("QueryPlanBgp", () => {
         describe("... should match the pattern in a graph IRI", () => {
             [
                 { name: "for a dataset without FROM NAMED graphs", from: "", union: false },
-                {
-                    name: "for a graph among the FROM NAMED graphs",
-                    from: "FROM NAMED <http://example/g1>",
-                    union: false,
-                },
-                {
-                    name: "for a graph outside the FROM NAMED graphs of a union dataset",
-                    from: "FROM NAMED <http://example/g2>",
-                    union: true,
-                },
+                { name: "for a graph among the FROM NAMED graphs", from: G1, union: false },
+                { name: "for a graph outside the FROM NAMED graphs of a union dataset", from: G2, union: true },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
                     const input = await patternInput(engine, "SELECT * " + testCase.from + " {}");
                     input.dataset.union = testCase.union;
+                    const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "g1"));
 
-                    const solutions = await executeBGPDatasetsPromise(engine, triplePattern(iri(NS.ex + "g1")), input);
+                    const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
                     const rows = await solutionRows(engine, solutions, ["o"]);
+                    const sorted = [...rows].sort();
 
-                    expect(rows).toEqual(jasmine.arrayWithExactContents(["o=c", "o=d"]));
+                    expect(sorted).toEqual(["o=c", "o=d"]);
                 });
             });
         });
@@ -221,12 +217,12 @@ describe("QueryPlanBgp", () => {
                 {
                     name: "for a graph variable without FROM NAMED graphs",
                     from: "",
-                    bgp: triplePattern(variable("g")),
+                    bgp: quad(variable("s"), iri(NS.ex + "p"), variable("o"), variable("g")),
                 },
                 {
                     name: "for a graph IRI outside the FROM NAMED graphs",
-                    from: "FROM NAMED <http://example/g2>",
-                    bgp: triplePattern(iri(NS.ex + "g1")),
+                    from: G2,
+                    bgp: quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "g1")),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -248,10 +244,7 @@ describe("QueryPlanBgp", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
-                    const input = await patternInput(
-                        engine,
-                        "SELECT * FROM NAMED <http://example/g1> FROM NAMED <http://example/g2> {}",
-                    );
+                    const input = await patternInput(engine, "SELECT * " + G1 + " " + G2 + " {}");
                     const bgp = quad(variable("s"), unknownTerm(), variable("o"), testCase.graph);
 
                     const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
@@ -266,11 +259,13 @@ describe("QueryPlanBgp", () => {
         it("... should match the pattern in the dataset", async () => {
             const engine = await engineWith(DATA);
             const input = await patternInput(engine, "SELECT * FROM <http://example/g1> {}");
+            const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"));
 
-            const solutions = await executeEmptyJoinBGPPromise(engine, triplePattern(), input);
+            const solutions = await executeEmptyJoinBGPPromise(engine, bgp, input);
             const rows = await solutionRows(engine, solutions, ["o"]);
+            const sorted = [...rows].sort();
 
-            expect(rows).toEqual(jasmine.arrayWithExactContents(["o=c", "o=d"]));
+            expect(sorted).toEqual(["o=c", "o=d"]);
         });
     });
 
@@ -300,7 +295,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should store the variables in the pattern", () => {
-            const bgp = triplePattern();
+            const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"));
 
             const variables = QueryPlan.variablesInBGP(bgp);
 
@@ -308,7 +303,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should give the variables stored in the pattern", () => {
-            const bgp = { ...triplePattern(), variables: ["stored"] };
+            const bgp = { ...quad(variable("s"), iri(NS.ex + "p"), variable("o")), variables: ["stored"] };
 
             const variables = QueryPlan.variablesInBGP(bgp);
 
@@ -316,7 +311,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should take the triple pattern from its value (a form no caller passes)", () => {
-            const bgp = { value: triplePattern() };
+            const bgp = { value: quad(variable("s"), iri(NS.ex + "p"), variable("o")) };
 
             const variables = QueryPlan.variablesInBGP(bgp);
 

@@ -59,13 +59,8 @@ describe("QueryFiltersFunctions", () => {
 
     describe("#runCustomFunction()", () => {
         it("... should call the function with QueryFilters and the values of the arguments", () => {
-            const calls = [];
-            const engine = engineStub({
-                f: (filters, args) => {
-                    calls.push({ filters: filters, args: args });
-                    return literal("ok");
-                },
-            });
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ f });
 
             const result = QueryFilters.runCustomFunction(
                 "f",
@@ -77,23 +72,16 @@ describe("QueryFiltersFunctions", () => {
             );
 
             expect(result).toEqual(literal("ok"));
-            expect(calls.length).toBe(1);
-            expect(calls[0].filters).toBe(QueryFilters);
-            expect(calls[0].args).toEqual([literal("a"), null]);
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, [literal("a"), null]);
         });
 
         it("... should pass the values without null fields", () => {
-            let received = null;
-            const engine = engineStub({
-                f: (filters, args) => {
-                    received = args;
-                    return literal("ok");
-                },
-            });
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ f });
 
             QueryFilters.runCustomFunction("f", expression("custom:f(1)").args, {}, engine, null, queryEnv());
 
-            expect(received).toEqual([literal("1", NS.xsd + "integer")]);
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, [literal("1", NS.xsd + "integer")]);
         });
 
         it("... should pass copies of the values, so that the function can't change the solution", () => {
@@ -119,13 +107,8 @@ describe("QueryFiltersFunctions", () => {
         });
 
         it("... should give the error of an argument without calling the function", () => {
-            let calls = 0;
-            const engine = engineStub({
-                f: () => {
-                    calls++;
-                    return literal("ok");
-                },
-            });
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ f });
 
             const result = QueryFilters.runCustomFunction(
                 "f",
@@ -137,7 +120,7 @@ describe("QueryFiltersFunctions", () => {
             );
 
             expect(result).toEqual(errorTerm());
-            expect(calls).toBe(0);
+            expect(f).not.toHaveBeenCalled();
         });
 
         describe("... should give an error for a function that isn't registered", () => {
@@ -165,20 +148,15 @@ describe("QueryFiltersFunctions", () => {
         describe("via a query", () => {
             it("... should pass the arguments to the function without null fields", async () => {
                 const engine = await engineWith(':a :p "x"');
-                let received = null;
-                engine.setCustomFunctions({
-                    record: (filters, args) => {
-                        received = args;
-                        return args[0];
-                    },
-                });
+                const record = jasmine.createSpy("record").and.callFake((filters, args) => args[0]);
+                engine.setCustomFunctions({ record });
 
                 await queryResults(
                     engine,
                     'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(custom:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
 
-                expect(received).toEqual([
+                expect(record).toHaveBeenCalledOnceWith(QueryFilters, [
                     literal("x"),
                     literal("k"),
                     literal("1", NS.xsd + "integer"),
@@ -248,10 +226,11 @@ describe("QueryFiltersFunctions", () => {
             expect(bindings.x).toEqual(literal("3", NS.xsd + "integer"));
         });
 
-        describe("... should give an error for a cast without exactly one argument", () => {
+        describe("... should give an error", () => {
             [
-                { name: "for no argument", text: "xsd:integer()" },
-                { name: "for two arguments", text: "xsd:integer(?x, ?x)" },
+                { name: "for a cast without an argument", text: "xsd:integer()" },
+                { name: "for a cast with two arguments", text: "xsd:integer(?x, ?x)" },
+                { name: "for an unknown function", text: "ex:unknown(?x)" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const [iriref, args] = iriCall(testCase.text);
@@ -271,55 +250,31 @@ describe("QueryFiltersFunctions", () => {
         });
 
         it("... should call a custom function registered under the IRI, with copies of the values", () => {
-            const calls = [];
             const bindings = { x: literal("a") };
-            const engine = engineStub({
-                [NS.ex + "f"]: (filters, args) => {
-                    calls.push({ filters: filters, args: args });
-                    args[0].value = "changed";
-                    return literal("ok");
-                },
+            const f = jasmine.createSpy("f").and.callFake((filters, args) => {
+                args[0].value = "changed";
+                return literal("ok");
             });
+            const engine = engineStub({ [NS.ex + "f"]: f });
             const [iriref, args] = iriCall("ex:f(?x)");
 
             const result = QueryFilters.runIriRefOrFunction(iriref, args, bindings, engine, null, iriEnv());
 
             expect(result).toEqual(literal("ok"));
-            expect(calls.length).toBe(1);
-            expect(calls[0].filters).toBe(QueryFilters);
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, jasmine.any(Array));
             expect(bindings.x).toEqual(literal("a"));
         });
 
         // runCustomFunction gives the error instead (#477)
         it("... should pass the error of an argument on to a custom function", () => {
-            let received = null;
-            const engine = engineStub({
-                [NS.ex + "f"]: (filters, args) => {
-                    received = args;
-                    return literal("ok");
-                },
-            });
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ [NS.ex + "f"]: f });
             const [iriref, args] = iriCall("ex:f(-?x)");
 
             const result = QueryFilters.runIriRefOrFunction(iriref, args, { x: literal("a") }, engine, null, iriEnv());
 
             expect(result).toEqual(literal("ok"));
-            expect(received).toEqual([errorTerm()]);
-        });
-
-        it("... should give an error for an unknown function", () => {
-            const [iriref, args] = iriCall("ex:unknown(?x)");
-
-            const result = QueryFilters.runIriRefOrFunction(
-                iriref,
-                args,
-                { x: literal("a") },
-                engineStub({}),
-                null,
-                iriEnv(),
-            );
-
-            expect(result).toEqual(errorTerm());
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, [errorTerm()]);
         });
 
         describe("via a query", () => {
@@ -347,20 +302,15 @@ describe("QueryFiltersFunctions", () => {
 
             it("... should pass the arguments to a custom function without null fields", async () => {
                 const engine = await engineWith(':a :p "x"');
-                let received = null;
-                engine.setCustomFunctions({
-                    [NS.ex + "record"]: (filters, args) => {
-                        received = args;
-                        return args[0];
-                    },
-                });
+                const record = jasmine.createSpy("record").and.callFake((filters, args) => args[0]);
+                engine.setCustomFunctions({ [NS.ex + "record"]: record });
 
                 await queryResults(
                     engine,
                     'SELECT ?r { :a :p ?o BIND("c" AS ?c) BIND(:record(?o, "k", 1, ?c, STR(?o), DATATYPE(?o)) AS ?r) }',
                 );
 
-                expect(received).toEqual([
+                expect(record).toHaveBeenCalledOnceWith(QueryFilters, [
                     literal("x"),
                     literal("k"),
                     literal("1", NS.xsd + "integer"),
@@ -763,19 +713,19 @@ describe("QueryFiltersFunctions", () => {
         });
 
         describe("via a query", () => {
-            // data: the triples of the default graph; row: the expected values of ?x and ?y
+            // data: the triples of the default graph; rows: the expected values of ?x and ?y
             describe("... should cast strings, dates and dateTimes with xsd:date and xsd:dateTime, keeping the time zone", () => {
                 const data = ':a :d "2020-01-01+02:00"^^xsd:date ; :t "2020-01-01T10:00:00+02:00"^^xsd:dateTime';
                 [
                     {
                         name: "for strings",
                         query: 'SELECT (xsd:dateTime("2020-01-01T10:00:00Z") AS ?x) (xsd:date("2020-01-01") AS ?y) { :a :d ?d }',
-                        row: "x=2020-01-01T10:00:00Z^^dateTime y=2020-01-01^^date",
+                        rows: ["x=2020-01-01T10:00:00Z^^dateTime y=2020-01-01^^date"],
                     },
                     {
                         name: "for a stored date and dateTime",
                         query: "SELECT (xsd:dateTime(?d) AS ?x) (xsd:date(?t) AS ?y) { :a :d ?d ; :t ?t }",
-                        row: "x=2020-01-01T00:00:00+02:00^^dateTime y=2020-01-01+02:00^^date",
+                        rows: ["x=2020-01-01T00:00:00+02:00^^dateTime y=2020-01-01+02:00^^date"],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -783,23 +733,23 @@ describe("QueryFiltersFunctions", () => {
 
                         const rows = await queryRows(engine, testCase.query, ["x", "y"]);
 
-                        expect(rows).toEqual([testCase.row]);
+                        expect(rows).toEqual(testCase.rows);
                     });
                 });
             });
 
-            // call: the cast; row: the value of ?v
+            // call: the cast; rows: the value of ?v
             describe("... should cast years before 1 and after 9999", () => {
                 [
                     {
                         name: "for a date before year 1",
                         call: 'xsd:date("-0044-03-15")',
-                        row: "v=-0044-03-15^^date",
+                        rows: ["v=-0044-03-15^^date"],
                     },
                     {
                         name: "for a dateTime after year 9999",
                         call: 'xsd:dateTime("12345-01-01T00:00:00Z")',
-                        row: "v=12345-01-01T00:00:00Z^^dateTime",
+                        rows: ["v=12345-01-01T00:00:00Z^^dateTime"],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -807,17 +757,9 @@ describe("QueryFiltersFunctions", () => {
 
                         const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
 
-                        expect(rows).toEqual([testCase.row]);
+                        expect(rows).toEqual(testCase.rows);
                     });
                 });
-            });
-
-            it("... should give an error for a year of more than four digits with a leading zero", async () => {
-                const engine = await createEngine();
-
-                const rows = await queryRows(engine, bindQuery('xsd:date("012345-01-01")'), ["v"]);
-
-                expect(rows).toEqual(["v=-"]);
             });
 
             // call: the cast; expected: the value of ?v
@@ -963,9 +905,8 @@ describe("QueryFiltersFunctions", () => {
                         const engine = await createEngine();
 
                         const results = await queryResults(engine, bindQuery(testCase.call));
-                        const values = results.map((result) => result.v);
 
-                        expect(values).toEqual([testCase.expected]);
+                        expect(results).toEqual([{ v: testCase.expected }]);
                     });
                 });
             });
@@ -998,6 +939,10 @@ describe("QueryFiltersFunctions", () => {
                     { name: "for an invalid integer to xsd:boolean", call: 'xsd:boolean("abc"^^xsd:integer)' },
                     { name: "for an invalid integer to xsd:string", call: 'xsd:string("abc"^^xsd:integer)' },
                     { name: "for an impossible day to xsd:date", call: 'xsd:date("2021-02-29")' },
+                    {
+                        name: "for a year of more than four digits with a leading zero to xsd:date",
+                        call: 'xsd:date("012345-01-01")',
+                    },
                     { name: "for an impossible month to xsd:dateTime", call: 'xsd:dateTime("2020-13-01T00:00:00")' },
                     { name: "for a date string to xsd:dateTime", call: 'xsd:dateTime("2020-01-01")' },
                     { name: "for a dateTime string to xsd:date", call: 'xsd:date("2020-01-01T10:00:00")' },

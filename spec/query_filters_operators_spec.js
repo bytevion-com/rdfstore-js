@@ -1,5 +1,6 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersOperators = require("../src/query_filters_operators");
+
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS } = require("./helpers/term_helper");
 
@@ -123,7 +124,7 @@ describe("QueryFiltersOperators", () => {
                 it(testCase.name, () => {
                     const kind = QueryFilters.comparisonKind(testCase.op1, testCase.op2);
 
-                    expect(kind).toBeNull();
+                    expect(kind).toBe(null);
                 });
             });
         });
@@ -402,7 +403,7 @@ describe("QueryFiltersOperators", () => {
                 it(testCase.name, () => {
                     const comp = QueryFilters.runCompare(testCase.op1, testCase.op2);
 
-                    expect(comp).toBeNull();
+                    expect(comp).toBe(null);
                 });
             });
         });

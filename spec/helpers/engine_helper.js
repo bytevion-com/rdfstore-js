@@ -5,6 +5,7 @@ const Lexicon = require("../../src/lexicon").Lexicon;
 const QuadBackend = require("../../src/quad_backend").QuadBackend;
 const QueryEngine = require("../../src/query_engine").QueryEngine;
 const Utils = require("../../src/utils");
+
 const { NS } = require("./term_helper");
 
 // the prefixes ":" (NS.ex) and "xsd:" that withPrefixes declares before the data and the queries
@@ -67,10 +68,10 @@ async function patternInput(engine, query) {
 
 /**
  * The environment of a query run, for direct calls of engine methods; terms are passed as objects,
- * which the engine uses without the lexicon.
+ * which the engine uses without the lexicon. The overrides replace its keys: queryEnv({ base: NS.ex }).
  */
-function queryEnv() {
-    return { outCache: {}, blanks: {}, namespaces: {}, base: null };
+function queryEnv(overrides = {}) {
+    return { outCache: {}, blanks: {}, namespaces: {}, base: null, ...overrides };
 }
 
 /**

@@ -1,5 +1,6 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const { solutionKey } = require("../src/query_filters_base");
+
 const {
     createEngine,
     engineWith,
@@ -596,7 +597,7 @@ describe("QueryFilters", () => {
 
         it("... should resolve a prefixed type of a literal", () => {
             const filterExpr = expression('"1"^^xsd:integer');
-            const env = { ...queryEnv(), namespaces: { xsd: NS.xsd } };
+            const env = queryEnv({ namespaces: { xsd: NS.xsd } });
 
             const result = QueryFilters.runExpression(filterExpr, bindings, null, null, env);
 

@@ -1,5 +1,6 @@
 const QueryPlan = require("../src/query_plan").QueryPlan;
 const QueryPlanBgp = require("../src/query_plan_bgp");
+
 const { engineWith, patternInput, queryResults, solutionRows } = require("./helpers/engine_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
@@ -62,7 +63,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should not bind a blank node of the store (EXISTS)", () => {
-            const bgp = quad({ ...blank("x"), oid: 1 }, iri(NS.ex + "p"), variable("o"));
+            const bgp = quad(blank("x", 1), iri(NS.ex + "p"), variable("o"));
 
             const bindings = QueryPlan.buildBindingsFromRange(RANGE, bgp);
 
@@ -249,7 +250,7 @@ describe("QueryPlanBgp", () => {
 
                     const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
 
-                    expect(solutions).toBeNull();
+                    expect(solutions).toBe(null);
                 });
             });
         });
@@ -287,7 +288,7 @@ describe("QueryPlanBgp", () => {
         });
 
         it("... should skip a blank node of the store (EXISTS)", () => {
-            const bgp = quad({ ...blank("x"), oid: 1 }, iri(NS.ex + "p"), variable("o"));
+            const bgp = quad(blank("x", 1), iri(NS.ex + "p"), variable("o"));
 
             const variables = QueryPlan.variablesInBGP(bgp);
 

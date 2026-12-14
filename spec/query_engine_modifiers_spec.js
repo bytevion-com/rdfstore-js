@@ -1,4 +1,5 @@
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
+
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("./helpers/engine_helper");
 const { blank, iri, literal, NS } = require("./helpers/term_helper");
 
@@ -604,7 +605,7 @@ describe("QueryEngineModifiers", () => {
             const names = Object.keys(result[0]);
 
             expect(names).toEqual(["x", "missing"]);
-            expect(result[0].missing).toBeUndefined();
+            expect(result[0].missing).toBe(undefined);
         });
     });
 });

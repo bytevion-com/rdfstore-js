@@ -1,10 +1,11 @@
 const QueryFilters = require("../src/query_filters").QueryFilters;
 const QueryFiltersFunctions = require("../src/query_filters_functions");
+
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("./helpers/engine_helper");
 const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
 
 // a query environment with the prefixes ex: and xsd: and a base IRI, for IRIs of the query
-const iriEnv = () => ({ ...queryEnv(), namespaces: { ex: NS.ex, xsd: NS.xsd }, base: NS.ex + "dir/" });
+const iriEnv = () => queryEnv({ namespaces: { ex: NS.ex, xsd: NS.xsd }, base: NS.ex + "dir/" });
 
 // the IRI and the arguments of an IRI or a function call, as runIriRefOrFunction takes them
 const iriCall = (text) => {

@@ -1,4 +1,5 @@
 const QueryEngineGroupPlan = require("../src/query_engine_group_plan");
+
 const { engineWith, expression, queryResults, queryRows, selectUnit, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 const { variable } = require("./helpers/term_helper");
@@ -410,7 +411,7 @@ describe("QueryEngineGroupPlan", () => {
 
                     const plan = QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 
-                    expect(plan.ungroupedVariable).toBeUndefined();
+                    expect(plan.ungroupedVariable).toBe(undefined);
                 });
             });
         });

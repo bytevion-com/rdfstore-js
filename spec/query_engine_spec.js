@@ -1,4 +1,5 @@
 const QueryEngine = require("../src/query_engine").QueryEngine;
+
 const {
     createEngine,
     engineWith,
@@ -368,7 +369,7 @@ describe("QueryEngine", () => {
         ].forEach((testCase) => {
             it(testCase.name, async () => {
                 const engine = await createEngine();
-                const env = { ...queryEnv(), namespaces: { ex: NS.ex } };
+                const env = queryEnv({ namespaces: { ex: NS.ex } });
 
                 const resolved = engine.resolveNsInEnvironment(testCase.prefix, env);
 

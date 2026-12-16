@@ -477,7 +477,9 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
             // ready only after the initial result, so that changes made from it notify after that result
             this.engine.execute(query, (err, results) => {
                 try {
-                    if (!err) {
+                    if (err) {
+                        this.stopObservingQuery(query, counter);
+                    } else {
                         callback(results);
                     }
                 } finally {
@@ -489,18 +491,20 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
     );
 };
 
-Callbacks.CallbacksBackend.prototype.stopObservingQuery = function (query) {
-    const ids = this.queriesInverseMap[query];
-    if (ids != null) {
-        delete this.queriesInverseMap[query];
-        for (const id of ids) {
-            delete this.queriesMap[id];
-            delete this.queriesCallbacksMap[id];
-            Array.prototype.push.apply(this.termsToRelease, this.queriesTerms[id] || []);
-            delete this.queriesTerms[id];
-        }
-        this.queriesList = Utils.reject(this.queriesList, (queryId) => Utils.include(ids, queryId));
+Callbacks.CallbacksBackend.prototype.stopObservingQuery = function (query, failedId) {
+    const registered = this.queriesInverseMap[query];
+    if (!registered) return;
+    const ids = failedId == null ? registered : [failedId];
+    const remaining = failedId == null ? [] : registered.filter((id) => id !== failedId);
+    if (remaining.length) this.queriesInverseMap[query] = remaining;
+    else delete this.queriesInverseMap[query];
+    for (const id of ids) {
+        delete this.queriesMap[id];
+        delete this.queriesCallbacksMap[id];
+        Array.prototype.push.apply(this.termsToRelease, this.queriesTerms[id] || []);
+        delete this.queriesTerms[id];
     }
+    this.queriesList = Utils.reject(this.queriesList, (queryId) => Utils.include(ids, queryId));
 };
 
 Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function (index, order, quadPair) {

@@ -156,7 +156,6 @@ describe("QueryFiltersAggregates", () => {
             });
         });
 
-        // ?v + 1 is an error for the IRI and unbound for the solution without ?v; the value is computed, a number (#529)
         describe("... should skip unbound values and errors", () => {
             const group = [{}, { v: iri(NS.ex + "i") }, { v: literal("1", NS.xsd + "integer") }, {}];
             [
@@ -174,7 +173,7 @@ describe("QueryFiltersAggregates", () => {
                         queryEnv(),
                     );
 
-                    expect(result).toEqual(literal(2, NS.xsd + "integer"));
+                    expect(result).toEqual(literal("2", NS.xsd + "integer"));
                 });
             });
         });

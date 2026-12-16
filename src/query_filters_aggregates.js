@@ -51,7 +51,7 @@ QueryFiltersAggregates.runAggregator = function (aggregator, bindingsGroup, quer
                     }
                 }
 
-                return best === null ? QueryFilters.ebvError() : best;
+                return best === null ? QueryFilters.ebvError() : QueryFilters.resultTerm(best);
             } else if (aggregateType === "count") {
                 const distinct = {};
                 let count = 0;

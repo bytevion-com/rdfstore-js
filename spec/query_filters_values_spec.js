@@ -155,6 +155,9 @@ describe("QueryFiltersValues", () => {
     describe("#ebv()", () => {
         describe("... should give true", () => {
             [
+                { name: "for INF", term: literal("INF", NS.xsd + "double") },
+                { name: "for -INF", term: literal("-INF", NS.xsd + "double") },
+                { name: "for a float", term: literal("1", NS.xsd + "float") },
                 { name: "for a non-zero integer", term: literal("2", NS.xsd + "integer") },
                 { name: "for a non-zero double", term: literal("-0.5", NS.xsd + "double") },
                 { name: "for a non-zero long", term: literal("2", NS.xsd + "long") },
@@ -176,11 +179,10 @@ describe("QueryFiltersValues", () => {
         describe("... should give false", () => {
             [
                 { name: "for a zero", term: literal("0", NS.xsd + "integer") },
+                { name: "for a zero float", term: literal("-0", NS.xsd + "float") },
+                { name: "for a NaN float", term: literal("NaN", NS.xsd + "float") },
                 { name: "for a zero decimal", term: literal("0.0", NS.xsd + "decimal") },
                 { name: "for a NaN double", term: literal("NaN", NS.xsd + "double") },
-                // SPARQL 1.1 gives true for an infinity (#524)
-                { name: "for INF", term: literal("INF", NS.xsd + "double") },
-                { name: "for -INF", term: literal("-INF", NS.xsd + "double") },
                 { name: "for an integer of an invalid lexical form", term: literal("abc", NS.xsd + "integer") },
                 { name: "for a false boolean", term: literal("0", NS.xsd + "boolean") },
                 { name: "for a boolean of an invalid lexical form", term: literal("maybe", NS.xsd + "boolean") },
@@ -198,8 +200,6 @@ describe("QueryFiltersValues", () => {
 
         describe("... should give an error", () => {
             [
-                // SPARQL 1.1 gives the numeric value, true here (#524)
-                { name: "for a float", term: literal("1", NS.xsd + "float") },
                 { name: "for a dateTime", term: literal("2020-01-01T00:00:00Z", NS.xsd + "dateTime") },
                 { name: "for a literal of an unknown type", term: literal("a", NS.ex + "t") },
                 { name: "for an IRI", term: iri(NS.ex + "a") },

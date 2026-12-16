@@ -35,27 +35,15 @@ QueryFiltersBuiltins.runBuiltInCall = function (builtincall, args, bindings, que
                 return QueryFilters.ebvError();
             }
         } else if (builtincall === "datatype") {
-            if (ops[0].token === "literal") {
-                const lit = ops[0];
-                if (lit.type != null) {
-                    if (typeof lit.type === "string") {
-                        return { token: "uri", value: lit.type, prefix: null, suffix: null };
-                    } else {
-                        return lit.type;
-                    }
-                } else if (lit.lang == null) {
-                    return {
-                        token: "uri",
-                        value: "http://www.w3.org/2001/XMLSchema#string",
-                        prefix: null,
-                        suffix: null,
-                    };
-                } else {
-                    return QueryFilters.ebvError();
-                }
-            } else {
-                return QueryFilters.ebvError();
-            }
+            const lit = ops[0];
+            if (lit.token !== "literal") return QueryFilters.ebvError();
+            if (lit.type != null && typeof lit.type !== "string") return lit.type;
+            const value =
+                lit.type ??
+                (lit.lang == null
+                    ? "http://www.w3.org/2001/XMLSchema#string"
+                    : "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString");
+            return { token: "uri", value, prefix: null, suffix: null };
         } else if (builtincall === "isliteral") {
             if (ops[0].token === "literal") {
                 return QueryFilters.ebvTrue();

@@ -85,6 +85,12 @@ describe("QueryFiltersBuiltins", () => {
                     expected: typeObject,
                 },
                 {
+                    name: "for DATATYPE of a language-tagged literal",
+                    call: builtInCall("DATATYPE(?x)"),
+                    bindings: { x: literal("x", null, "en") },
+                    expected: datatype(NS.rdf + "langString"),
+                },
+                {
                     name: "for DATATYPE of a simple literal, xsd:string",
                     call: builtInCall("DATATYPE(?x)"),
                     bindings: { x: literal("x") },
@@ -245,12 +251,6 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for LANG of an IRI",
                     call: builtInCall("LANG(?x)"),
                     bindings: { x: iri(NS.ex + "a") },
-                },
-                // SPARQL 1.1 gives rdf:langString (#517)
-                {
-                    name: "for DATATYPE of a language-tagged literal",
-                    call: builtInCall("DATATYPE(?x)"),
-                    bindings: { x: literal("x", null, "en") },
                 },
                 {
                     name: "for DATATYPE of an IRI",

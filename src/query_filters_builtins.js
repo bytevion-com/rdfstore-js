@@ -22,7 +22,7 @@ QueryFiltersBuiltins.runBuiltInCall = function (builtincall, args, bindings, que
                 // codepoint URIs
                 return { token: "literal", value: ops[0].value };
             } else {
-                return QueryFilters.ebvFalse();
+                return QueryFilters.ebvError();
             }
         } else if (builtincall === "lang") {
             if (ops[0].token === "literal") {
@@ -154,28 +154,17 @@ QueryFiltersBuiltins.runUnaryExpression = function (unaryexpression, expression,
 };
 
 QueryFiltersBuiltins.runRegex = function (text, pattern, flags, bindings, queryEngine, dataset, env) {
-    if (text != null) {
-        text = QueryFilters.runFilter(text, bindings, queryEngine, dataset, env);
-    } else {
-        return QueryFilters.ebvError();
-    }
-
-    if (pattern != null) {
-        pattern = QueryFilters.runFilter(pattern, bindings, queryEngine, dataset, env);
-    } else {
-        return QueryFilters.ebvError();
-    }
+    if (text == null || pattern == null) return QueryFilters.ebvError();
+    text = QueryFilters.runFilter(text, bindings, queryEngine, dataset, env);
+    pattern = QueryFilters.runFilter(pattern, bindings, queryEngine, dataset, env);
+    if (pattern?.token !== "literal" || QueryFilters.isEbvError(pattern)) return QueryFilters.ebvError();
 
     if (flags != null) {
         flags = QueryFilters.runFilter(flags, bindings, queryEngine, dataset, env);
+        if (flags?.token !== "literal" || QueryFilters.isEbvError(flags)) return QueryFilters.ebvError();
+        flags = flags.value;
     }
-
-    if (pattern?.token === "literal" && (flags == null || flags.token === "literal")) {
-        pattern = pattern.value;
-        flags = flags == null ? null : flags.value;
-    } else {
-        return QueryFilters.ebvError();
-    }
+    pattern = pattern.value;
 
     if (text?.token == "var") {
         if (bindings[text.value] != null) {

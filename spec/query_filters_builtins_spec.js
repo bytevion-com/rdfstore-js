@@ -178,12 +178,6 @@ describe("QueryFiltersBuiltins", () => {
         // call: the name and the arguments, as builtInCall gives them
         describe("... should give the boolean literal false", () => {
             [
-                // SPARQL makes it an error (#516)
-                {
-                    name: "for STR of a blank node",
-                    call: builtInCall("STR(?x)"),
-                    bindings: { x: blank("_:b") },
-                },
                 {
                     name: "for isLITERAL of an IRI",
                     call: builtInCall("isLITERAL(?x)"),
@@ -242,6 +236,11 @@ describe("QueryFiltersBuiltins", () => {
 
         describe("... should give an error", () => {
             [
+                {
+                    name: "for STR of a blank node",
+                    call: builtInCall("STR(?x)"),
+                    bindings: { x: blank("_:b") },
+                },
                 {
                     name: "for an argument that is an error",
                     call: builtInCall("STR(-?x)"),
@@ -613,6 +612,9 @@ describe("QueryFiltersBuiltins", () => {
 
         describe("... should give an error", () => {
             [
+                { name: "for unbound flags", call: 'REGEX(?x, "a", ?u)', bindings: { x: literal("a") } },
+                { name: "for error flags", call: 'REGEX(?x, "a", STR(-?x))', bindings: { x: literal("a") } },
+                { name: "for an error pattern", call: "REGEX(?x, STR(-?x))", bindings: { x: literal("null") } },
                 {
                     name: "for a typed literal",
                     call: 'REGEX(?x, "1")',

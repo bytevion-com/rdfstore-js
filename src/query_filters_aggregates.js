@@ -120,22 +120,21 @@ QueryFiltersAggregates.runAggregator = function (aggregator, bindingsGroup, quer
                     }),
                 );
             } else if (aggregateType === "group_concat") {
-                const distinct = {};
+                const distinct = isDistinct ? new Set() : null;
                 const values = [];
                 const separator = aggregator.expression.separator ?? " ";
                 for (const solution of bindingsGroup) {
-                    const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
-                    if (ebv?.token === "literal") {
-                        if (isDistinct) {
-                            const key = Utils.hashTerm(ebv);
-                            if (distinct[key] == null) {
-                                distinct[key] = true;
-                                values.push(ebv.value);
-                            }
-                        } else {
-                            values.push(ebv.value);
-                        }
+                    const term = aggregateValue(aggregator, solution, queryEngine, dataset, env);
+                    if (term == null) continue;
+                    if (term.token !== "literal" || (term.type != null && term.type !== xmlSchema + "string")) {
+                        return QueryFilters.ebvError();
                     }
+                    if (distinct) {
+                        const key = Utils.hashTerm(term);
+                        if (distinct.has(key)) continue;
+                        distinct.add(key);
+                    }
+                    values.push(term.value);
                 }
 
                 return { token: "literal", value: values.join(separator) };

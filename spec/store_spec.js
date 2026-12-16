@@ -1,4 +1,9 @@
+const path = require("node:path");
+const url = require("node:url");
+
+const { NetworkTransport } = require("../src/network_transport");
 const Store = require("../src/store");
+
 const { rejection } = require("./helpers/promises_helper");
 
 // the callback method as a promise
@@ -547,6 +552,103 @@ describe("Store", () => {
             expect(jsonldmedia).toBeGreaterThan(0);
 
             expect(jsonldmedia).toBe(jsonmedia);
+        });
+
+        describe("should keep the quotes inside a literal", () => {
+            [
+                {
+                    name: "for Turtle",
+                    mediaType: "text/turtle",
+                    data: '<http://example/s> <http://example/p> "say \\u0022hi\\u0022" .',
+                },
+                {
+                    name: "for JSON-LD",
+                    mediaType: "application/ld+json",
+                    data: '{ "@id": "http://example/s", "http://example/p": "say \\u0022hi\\u0022" }',
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    await store.promises.load(testCase.mediaType, testCase.data);
+
+                    const results = await store.promises.execute("SELECT ?o { ?s ?p ?o }");
+                    const values = results.map((result) => result.o.value);
+
+                    expect(values).toEqual(['say "hi"']);
+                });
+            });
+        });
+
+        // loadArgs: the arguments after the URI; query: the triples of the graph they name
+        describe("should fetch a remote document", () => {
+            [
+                { name: "into the default graph", loadArgs: [], query: "SELECT * { ?s ?p ?o }" },
+                {
+                    name: "into the given graph",
+                    loadArgs: ["http://example/g"],
+                    query: "SELECT * { GRAPH <http://example/g> { ?s ?p ?o } }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+                    const transport = {
+                        load: jasmine.createSpy("load").and.callFake((uri, accept, callback) => {
+                            callback(null, {
+                                headers: { "content-type": "text/turtle" },
+                                data: "<http://example/s> <http://example/p> <http://example/o> .",
+                            });
+                        }),
+                    };
+                    store.setNetworkTransport(transport);
+
+                    await store.promises.load("remote", "http://example/data", ...testCase.loadArgs);
+
+                    const results = await store.promises.execute(testCase.query);
+
+                    expect(transport.load).toHaveBeenCalledOnceWith(
+                        "http://example/data",
+                        jasmine.stringContaining("text/turtle"),
+                        jasmine.any(Function),
+                    );
+                    expect(results.length).toBe(1);
+                });
+            });
+        });
+
+        it("should load a local file given as a file:// URL", async () => {
+            const store = await Store.promises.create();
+            const file = path.join(__dirname, "data", "with_comments.n3");
+
+            await store.promises.load("text/n3", url.pathToFileURL(file).href);
+
+            const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
+
+            expect(results.length).toBe(9);
+        });
+    });
+
+    describe("network transport", () => {
+        it("should be the default transport until one is set", async () => {
+            const store = await Store.promises.create();
+
+            const transport = store.getNetworkTransport();
+
+            expect(transport).toBe(NetworkTransport);
+        });
+
+        it("should apply to that store only", async () => {
+            const store = await Store.promises.create();
+            const other = await Store.promises.create();
+            const custom = { load: () => {} };
+
+            store.setNetworkTransport(custom);
+
+            const transport = store.getNetworkTransport();
+            const otherTransport = other.getNetworkTransport();
+
+            expect(transport).toBe(custom);
+            expect(otherTransport).toBe(NetworkTransport);
         });
     });
 

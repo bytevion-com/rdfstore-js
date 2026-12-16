@@ -24,33 +24,31 @@ RVN3Parser.parser = {
 
         // Parse triples into array; after an error the parser must not report anything else
         const triples = [];
+        const blankNodeMap = Object.create(null);
         const done = Utils.once(callback);
         new N3Parser(options).parse(data, (error, triple) => {
             if (error) done(error);
             else if (!triple) done(null, triples);
             else
                 triples.push({
-                    subject: convertEntity(triple.subject),
-                    predicate: convertEntity(triple.predicate),
-                    object: convertEntity(triple.object),
+                    subject: convertEntity(triple.subject, blankNodeMap),
+                    predicate: convertEntity(triple.predicate, blankNodeMap),
+                    object: convertEntity(triple.object, blankNodeMap),
                     graph: graph,
                 });
         });
     },
 
     resetBlankNodeIds: function () {
-        // Reset blank node mapping for backward compatibility with tests
-        blankNodeMap = {};
         blankNodeCounter = 0;
     },
 };
 
 // Add a blank node ID mapping system for backward compatibility
-let blankNodeMap = {};
 let blankNodeCounter = 0;
 
 // Converts an entity in N3.js representation to this library's representation
-function convertEntity(entity) {
+function convertEntity(entity, blankNodeMap) {
     // Handle modern N3.js object format
     if (entity && typeof entity === "object" && entity.termType) {
         switch (entity.termType) {

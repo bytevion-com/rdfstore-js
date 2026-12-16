@@ -208,58 +208,47 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
     const quad = this._tokenizeComponents(s, p, o, g);
     const queryEnv = { blanks: {}, outCache: {} };
     this.engine.registerNsInEnvironment(null, queryEnv);
-    const pending = { cancelled: false };
+    const pending = this.pendingSubscriptions.get(callback) ?? { count: 0 };
+    pending.count++;
     this.pendingSubscriptions.set(callback, pending);
     this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
-        this.pendingSubscriptions.delete(callback);
-        if (pending.cancelled) {
+        if (this.pendingSubscriptions.get(callback) !== pending) {
             this.termsToRelease.push({ quad: quad, key: normalized });
             if (doneCallback != null) doneCallback(true);
             return;
         }
+        if (--pending.count === 0) this.pendingSubscriptions.delete(callback);
         const pattern = new Pattern(normalized);
         const indexKey = this._indexForPattern(pattern);
         const indexOrder = this.componentOrders[indexKey];
         let index = this.indexMap[indexKey];
-        for (let i = 0; i < indexOrder.length; i++) {
-            const component = indexOrder[i];
-            const quadValue = normalized[component];
-            if (quadValue === "_") {
-                if (index["_"] == null) {
-                    index["_"] = [];
-                }
-                this.callbackCounter++;
-                index["_"].push(this.callbackCounter);
-                this.callbacksMap[this.callbackCounter] = callback;
-                this.callbacksInverseMap.set(callback, this.callbackCounter);
-                this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
-                break;
-            } else if (i === indexOrder.length - 1) {
-                index[quadValue] = index[quadValue] || { _: [] };
-                this.callbackCounter++;
-                index[quadValue]["_"].push(this.callbackCounter);
-                this.callbacksMap[this.callbackCounter] = callback;
-                this.callbacksInverseMap.set(callback, this.callbackCounter);
-                this.callbackTerms[this.callbackCounter] = { quad: quad, key: normalized };
-            } else {
-                index[quadValue] = index[quadValue] || {};
-                index = index[quadValue];
-            }
+        for (const component of indexOrder) {
+            const value = normalized[component];
+            if (value === "_") break;
+            index[value] ??= {};
+            index = index[value];
         }
+        const id = ++this.callbackCounter;
+        index._ ??= [];
+        index._.push(id);
+        this.callbacksMap[id] = callback;
+        const ids = this.callbacksInverseMap.get(callback) ?? [];
+        ids.push(id);
+        this.callbacksInverseMap.set(callback, ids);
+        this.callbackTerms[id] = { quad, key: normalized };
         if (doneCallback != null) doneCallback(true);
     });
 };
 
 Callbacks.CallbacksBackend.prototype.unsubscribe = function (callback) {
-    const id = this.callbacksInverseMap.get(callback);
-    if (id != null) {
-        this.callbacksInverseMap.delete(callback);
+    this.pendingSubscriptions.delete(callback);
+    const ids = this.callbacksInverseMap.get(callback);
+    if (!ids) return;
+    this.callbacksInverseMap.delete(callback);
+    for (const id of ids) {
         delete this.callbacksMap[id];
-        if (this.callbackTerms[id] != null) this.termsToRelease.push(this.callbackTerms[id]);
+        this.termsToRelease.push(this.callbackTerms[id]);
         delete this.callbackTerms[id];
-    } else if (this.pendingSubscriptions.has(callback)) {
-        // subscribe has not registered it yet: it drops the subscription when it does
-        this.pendingSubscriptions.get(callback).cancelled = true;
     }
 };
 

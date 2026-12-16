@@ -908,6 +908,20 @@ describe("CallbacksBackend", () => {
                 expect(count).toBe(0);
             });
 
+            it("cancels active and pending patterns but keeps a later subscription", async () => {
+                const backend = (await createEngine()).callbacksBackend;
+                const listener = jasmine.createSpy("listener");
+                await subscribePromise(backend, NS.ex + "a", null, null, null, listener);
+                const subscribe = () => subscribePromise(backend, NS.ex + "b", null, null, null, listener);
+                const pending = [subscribe(), subscribe()];
+
+                backend.unsubscribe(listener);
+                await Promise.all([...pending, subscribe()]);
+
+                expect(Object.values(backend.callbacksMap)).toEqual([listener]);
+                expect(backend.pendingSubscriptions.size).toBe(0);
+            });
+
             it("... should drop the subscription without a done callback", async () => {
                 const engine = await createEngine();
                 const backend = engine.callbacksBackend;
@@ -1013,7 +1027,7 @@ describe("CallbacksBackend", () => {
             expect(backend.termsToRelease).toEqual([]);
         });
 
-        it("... should remove only the last pattern of a listener subscribed directly more than once", async () => {
+        it("... should remove all patterns of a listener subscribed directly more than once", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
@@ -1022,10 +1036,11 @@ describe("CallbacksBackend", () => {
 
             backend.unsubscribe(listener);
 
-            // the store and observeNode pass a function of their own for each subscription (#547)
+            await releasePendingTermsPromise(backend);
+            expect(await lexiconTermCount(engine.lexicon)).toBe(0);
             await queryResults(engine, "INSERT DATA { :a :p :o . :b :p :o }");
 
-            expect(listener).toHaveBeenCalledTimes(1);
+            expect(listener).not.toHaveBeenCalled();
         });
     });
 

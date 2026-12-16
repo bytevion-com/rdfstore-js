@@ -43,8 +43,6 @@ QueryFiltersValues.isInteger = function (val) {
     return (
         val?.token === "literal" &&
         (val.type == xmlSchema + "integer" ||
-            val.type == xmlSchema + "decimal" ||
-            val.type == xmlSchema + "double" ||
             val.type == xmlSchema + "nonPositiveInteger" ||
             val.type == xmlSchema + "negativeInteger" ||
             val.type == xmlSchema + "long" ||

@@ -600,23 +600,18 @@ describe("QueryFiltersValues", () => {
     });
 
     describe("#isInteger()", () => {
-        // also decimal and double, which are no integer types (#525): no caller in src/, but public for custom functions
         describe("... should accept a literal of an integer type", () => {
-            [
-                ...INTEGER_TYPES.map((type) => ({ name: "for xsd:" + type, term: literal("1", NS.xsd + type) })),
-                { name: "for xsd:decimal", term: literal("1", NS.xsd + "decimal") },
-                { name: "for xsd:double", term: literal("1", NS.xsd + "double") },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryFilters.isInteger(testCase.term);
-
-                    expect(result).toBe(true);
+            INTEGER_TYPES.forEach((type) => {
+                it("for xsd:" + type, () => {
+                    expect(QueryFilters.isInteger(literal("1", NS.xsd + type))).toBe(true);
                 });
             });
         });
 
         describe("... should reject other terms", () => {
             [
+                { name: "for xsd:decimal", term: literal("1", NS.xsd + "decimal") },
+                { name: "for xsd:double", term: literal("1", NS.xsd + "double") },
                 { name: "for xsd:float", term: literal("1", NS.xsd + "float") },
                 { name: "for xsd:string", term: literal("1", NS.xsd + "string") },
                 { name: "for a simple literal", term: literal("1") },
